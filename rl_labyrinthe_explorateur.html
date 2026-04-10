@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Apprentissage par renforcement — Labyrinthe</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: rgba(255,255,255,0.08);
+    --accent: #7c6af7;
+    --accent2: #4fd1c5;
+    --goal: #68d391;
+    --danger: #fc8181;
+    --text: #e8eaf0;
+    --muted: #8892a4;
+    --wall: #2d3148;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Nunito', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem 3rem;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,106,247,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,247,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 700px;
+  }
+
+  header { text-align: center; margin-bottom: 2rem; }
+
+  .tag {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid rgba(124,106,247,0.3);
+    border-radius: 100px;
+    padding: 4px 14px;
+    margin-bottom: 1rem;
+  }
+
+  h1 {
+    font-size: clamp(1.6rem, 5vw, 2.4rem);
+    font-weight: 800;
+    line-height: 1.2;
+    background: linear-gradient(135deg, #fff 30%, var(--accent) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 0.5rem;
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--muted);
+    max-width: 480px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  .concept {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 12px 12px 0;
+    padding: 12px 18px;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.7;
+    margin-bottom: 1.5rem;
+  }
+  .concept b { color: var(--text); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 1.5rem;
+    justify-content: center;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .leg-box {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    flex-shrink: 0;
+  }
+
+  .grid-wrap { display: flex; justify-content: center; margin-bottom: 1.5rem; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(5, 68px);
+    gap: 5px;
+  }
+  .cell {
+    width: 68px;
+    height: 68px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    transition: background 0.25s, transform 0.15s;
+    position: relative;
+  }
+  .cell.start  { background: rgba(56,135,222,0.18); border-color: rgba(56,135,222,0.4); }
+  .cell.goal   { background: rgba(104,211,145,0.15); border-color: rgba(104,211,145,0.4); }
+  .cell.wall   { background: var(--wall); border-color: rgba(255,255,255,0.04); }
+  .cell.danger { background: rgba(252,129,129,0.15); border-color: rgba(252,129,129,0.4); }
+  .cell.agent  { background: rgba(124,106,247,0.25); border-color: rgba(124,106,247,0.6); transform: scale(1.06); }
+  .q-val {
+    position: absolute;
+    bottom: 3px;
+    right: 5px;
+    font-size: 13px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent2);
+    opacity: 0.8;
+    line-height: 1;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 1.2rem;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    text-align: center;
+  }
+  .stat-card .label {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .stat-card .value {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .log {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 18px;
+    font-size: 14px;
+    color: var(--muted);
+    min-height: 52px;
+    line-height: 1.6;
+    margin-bottom: 1.2rem;
+  }
+  .log b { color: var(--text); }
+  .log i { color: var(--accent2); font-style: normal; }
+
+  .eps-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 1.2rem;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .eps-label { white-space: nowrap; font-family: 'Space Mono', monospace; font-size: 11px; min-width: 150px; }
+  .eps-track {
+    flex: 1;
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 100px;
+    overflow: hidden;
+  }
+  .eps-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 100px;
+    transition: width 0.4s;
+  }
+  .eps-val { font-family: 'Space Mono', monospace; font-size: 12px; color: var(--accent); min-width: 36px; text-align: right; }
+
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+  }
+  button {
+    padding: 9px 20px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  button:hover { background: var(--surface2); border-color: rgba(255,255,255,0.22); }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #6b5ae0; }
+
+  .concept-bottom {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+  .concept-bottom b { color: var(--accent2); }
+  .concept-bottom .title { font-weight: 700; color: var(--text); font-size: 15px; margin-bottom: 4px; }
+
+  footer {
+    margin-top: 2.5rem;
+    text-align: center;
+    font-size: 12px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  @media (max-width: 480px) {
+    .grid { grid-template-columns: repeat(5, 56px); }
+    .cell { width: 56px; height: 56px; font-size: 20px; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="tag">Démonstration interactive</div>
+    <h1>Apprentissage par<br>renforcement</h1>
+    <p class="subtitle">Regardez un robot apprendre par essais et erreurs — sans mathématiques !</p>
+  </header>
+
+  <div class="concept">
+    🤖 <b>Comment un robot apprend-il ?</b> Il essaie des mouvements, reçoit des <b>récompenses</b> pour les bons choix et des <b>pénalités</b> pour les mauvais — comme dresser un animal avec des friandises. Peu à peu, il découvre le meilleur chemin !
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="leg-box" style="background:rgba(124,106,247,0.35);border:1px solid rgba(124,106,247,0.6)"></div>Robot 🤖</div>
+    <div class="legend-item"><div class="leg-box" style="background:rgba(56,135,222,0.2);border:1px solid rgba(56,135,222,0.5)"></div>Départ 🚩</div>
+    <div class="legend-item"><div class="leg-box" style="background:rgba(104,211,145,0.2);border:1px solid rgba(104,211,145,0.5)"></div>But 🏆 (+10)</div>
+    <div class="legend-item"><div class="leg-box" style="background:rgba(252,129,129,0.2);border:1px solid rgba(252,129,129,0.5)"></div>Piège 💀 (-5)</div>
+    <div class="legend-item"><div class="leg-box" style="background:#2d3148;border:1px solid rgba(255,255,255,0.06)"></div>Mur 🧱</div>
+  </div>
+
+  <div class="grid-wrap"><div class="grid" id="grid"></div></div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="label">Épisode</div><div class="value" id="ep">1</div></div>
+    <div class="stat-card"><div class="label">Étape</div><div class="value" id="step">0</div></div>
+    <div class="stat-card"><div class="label">Récompense</div><div class="value" id="reward">0</div></div>
+    <div class="stat-card"><div class="label">Victoires 🏆</div><div class="value" id="wins">0</div></div>
+  </div>
+
+  <div class="eps-row">
+    <span class="eps-label">Explorer → Exploiter</span>
+    <div class="eps-track"><div class="eps-fill" id="epsFill" style="width:100%"></div></div>
+    <span class="eps-val" id="epsVal">100%</span>
+  </div>
+
+  <div class="log" id="log">Appuyez sur <b>Une étape</b> ou <b>Lancer un épisode</b> pour observer le robot !</div>
+
+  <div class="btn-row">
+    <button class="primary" onclick="doStep()">Une étape</button>
+    <button onclick="runEpisode()">Lancer un épisode</button>
+    <button onclick="toggleAuto()" id="btnAuto">Auto-entraînement (10 ép.)</button>
+    <button onclick="resetAll()">↺ Réinitialiser</button>
+  </div>
+
+  <div class="concept-bottom" id="concept-box">
+    <div class="title">Exploration vs Exploitation</div>
+    Au début, le robot fait des <b>mouvements aléatoires</b> (exploration — barre pleine 🟣). En apprenant, il commence à choisir le <b>meilleur mouvement connu</b> (exploitation — barre qui rétrécit). Observez les flèches apparaître dans les cases !
+  </div>
+
+  <footer>Conçu pour les lycéens · Aucune connaissance en maths requise · Fonctionne hors ligne</footer>
+</div>
+
+<script>
+const ROWS=5,COLS=5,START=20,GOAL=4;
+const WALLS=[6,8,11,13,16,18],TRAPS=[3,12];
+const ACTIONS=['haut','bas','gauche','droite'];
+let Q={},pos,epNum,stepNum,totalReward,wins,running,autoMode;
+let epsilon=1.0;
+
+function initQ(){for(let s=0;s<25;s++)Q[s]={haut:0,bas:0,gauche:0,droite:0};}
+
+function move(s,a){
+  let r=Math.floor(s/COLS),c=s%COLS;
+  if(a==='haut')r--;if(a==='bas')r++;if(a==='gauche')c--;if(a==='droite')c++;
+  if(r<0||r>=ROWS||c<0||c>=COLS)return s;
+  let ns=r*COLS+c;
+  if(WALLS.includes(ns))return s;
+  return ns;
+}
+
+function getReward(s){if(s===GOAL)return 10;if(TRAPS.includes(s))return -5;return -0.2;}
+
+function bestAction(s){return ACTIONS.reduce((b,a)=>Q[s][a]>Q[s][b]?a:b,ACTIONS[0]);}
+
+function chooseAction(s){
+  if(Math.random()<epsilon)return ACTIONS[Math.floor(Math.random()*4)];
+  return bestAction(s);
+}
+
+function qUpdate(s,a,r,ns){
+  const lr=0.3,gamma=0.9;
+  const best=Math.max(...ACTIONS.map(x=>Q[ns][x]));
+  Q[s][a]+=lr*(r+gamma*best-Q[s][a]);
+}
+
+function resetEpisode(){pos=START;stepNum=0;totalReward=0;running=true;render();}
+
+function resetAll(){
+  initQ();epNum=1;stepNum=0;totalReward=0;wins=0;epsilon=1.0;
+  running=false;autoMode=false;clearInterval(window._autoInt);
+  document.getElementById('btnAuto').textContent='Auto-entraînement (10 ép.)';
+  pos=START;render();updateStats();updateEpsBar();
+  log('Tout réinitialisé. Le robot a tout oublié. <b>Epsilon = 100%</b> — il explore complètement au hasard.');
+  document.getElementById('concept-box').innerHTML='<div class="title">Exploration vs Exploitation</div>Au début, le robot fait des <b>mouvements aléatoires</b> (exploration — barre pleine 🟣). En apprenant, il commence à choisir le <b>meilleur mouvement connu</b> (exploitation — barre qui rétrécit). Observez les flèches apparaître dans les cases !';
+}
+
+function doStep(){
+  if(!running){resetEpisode();return;}
+  const a=chooseAction(pos);
+  const ns=move(pos,a);
+  const r=getReward(ns);
+  qUpdate(pos,a,r,ns);
+  pos=ns;
+  stepNum++;
+  totalReward=Math.round((totalReward+r)*10)/10;
+  render();updateStats();
+  const arrows={haut:'⬆',bas:'⬇',gauche:'⬅',droite:'➡'};
+  if(pos===GOAL){
+    log(`<b>🏆 But atteint !</b> Récompense : <b>+10</b>. Le robot apprend que ce chemin est excellent !`);
+    wins++;document.getElementById('wins').textContent=wins;
+    running=false;epNum++;epsilon=Math.max(0.05,epsilon*0.85);
+    updateStats();updateEpsBar();updateConcept();
+  } else if(TRAPS.includes(pos)){
+    log(`<b>💀 Piège déclenché !</b> Récompense : <b>-5</b>. Le robot apprend à éviter cette case.`);
+  } else if(stepNum>=30){
+    log(`<b>Trop d'étapes (max 30) !</b> Le robot s'est perdu. Fin de l'épisode.`);
+    running=false;epNum++;epsilon=Math.max(0.05,epsilon*0.9);
+    updateStats();updateEpsBar();updateConcept();
+  } else {
+    const note=Math.random()<epsilon?'<i>mouvement aléatoire — exploration !</i>':'<i>meilleur mouvement connu — exploitation !</i>';
+    log(`Déplacement <b>${arrows[a]} ${a}</b> · ${note} · Petite pénalité : -0.2 (pour encourager la rapidité).`);
+  }
+}
+
+function runEpisode(){
+  if(!running)resetEpisode();
+  const intv=setInterval(()=>{
+    if(!running||stepNum>=30){clearInterval(intv);return;}
+    doStep();
+  },200);
+}
+
+function toggleAuto(){
+  if(autoMode){
+    autoMode=false;clearInterval(window._autoInt);
+    document.getElementById('btnAuto').textContent='Auto-entraînement (10 ép.)';return;
+  }
+  autoMode=true;let left=10;
+  document.getElementById('btnAuto').textContent='⏹ Arrêter';
+  if(!running)resetEpisode();
+  window._autoInt=setInterval(()=>{
+    if(left<=0){
+      clearInterval(window._autoInt);autoMode=false;
+      document.getElementById('btnAuto').textContent='Auto-entraînement (10 ép.)';
+      log(`<b>Entraînement terminé !</b> Après de nombreux épisodes, epsilon est à <b>${Math.round(epsilon*100)}%</b>. Le robot exploite principalement ce qu'il a appris !`);
+      return;
+    }
+    if(!running){resetEpisode();left--;}
+    doStep();
+  },80);
+}
+
+function log(msg){document.getElementById('log').innerHTML=msg;}
+
+function updateStats(){
+  document.getElementById('ep').textContent=epNum;
+  document.getElementById('step').textContent=stepNum;
+  document.getElementById('reward').textContent=totalReward;
+}
+
+function updateEpsBar(){
+  document.getElementById('epsFill').style.width=(epsilon*100)+'%';
+  document.getElementById('epsVal').textContent=Math.round(epsilon*100)+'%';
+}
+
+function updateConcept(){
+  const pct=Math.round((1-epsilon)*100);
+  document.getElementById('concept-box').innerHTML=
+    `<div class="title">Progression après ${epNum-1} épisode${epNum>2?'s':''}</div>`+
+    `Le robot exploite maintenant ses connaissances <b>${pct}%</b> du temps et explore encore <b>${Math.round(epsilon*100)}%</b>. `+
+    `Plus il s'entraîne, plus les flèches pointent vers le but. C'est l'apprentissage par renforcement !`;
+}
+
+function render(){
+  const grid=document.getElementById('grid');grid.innerHTML='';
+  for(let i=0;i<25;i++){
+    const cell=document.createElement('div');cell.className='cell';
+    let icon='';
+    if(i===pos){cell.classList.add('agent');icon='🤖';}
+    else if(i===START){cell.classList.add('start');icon='🚩';}
+    else if(i===GOAL){cell.classList.add('goal');icon='🏆';}
+    else if(WALLS.includes(i)){cell.classList.add('wall');icon='🧱';}
+    else if(TRAPS.includes(i)){cell.classList.add('danger');icon='💀';}
+    cell.innerHTML=icon;
+    if(!WALLS.includes(i)&&i!==pos){
+      const best=Math.max(...ACTIONS.map(a=>Q[i][a]));
+      if(best>0.3){
+        const qEl=document.createElement('div');qEl.className='q-val';
+        const arr={haut:'↑',bas:'↓',gauche:'←',droite:'→'};
+        qEl.textContent=arr[bestAction(i)];cell.appendChild(qEl);
+      }
+    }
+    grid.appendChild(cell);
+  }
+}
+
+initQ();pos=START;epNum=1;stepNum=0;totalReward=0;wins=0;running=false;
+render();
+</script>
+</body>
+</html>
